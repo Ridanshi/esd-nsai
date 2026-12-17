@@ -1,6 +1,6 @@
-# HSCIS-ESD — Hybrid Symbolic Clinical Inference System for Erythemato-Squamous Disease Diagnosis
+# Biopsy-free clinical decision support for erythemato-squamous diseases
 
-A biopsy-free differential diagnosis system for six erythemato-squamous diseases using fuzzy logic, symbolic rule-based reasoning, and a regularised statistical classifier — requiring only 12 observable clinical features.
+A research prototype for differential diagnosis of six erythemato-squamous diseases using fuzzy grading, symbolic rule-based reasoning, a statistical classifier and an independent biopsy-referral gate — requiring only 12 observable clinical features. It is not a validated clinical tool.
 
 **Live demo:** [esd-nsai.streamlit.app](https://esd-nsai.streamlit.app/)
 
@@ -12,7 +12,7 @@ Six skin diseases — psoriasis, seborrheic dermatitis, lichen planus, pityriasi
 
 In rural or low-resource settings, biopsy facilities are often unavailable. A GP can observe clinical signs but cannot confirm the diagnosis.
 
-**This system eliminates the biopsy requirement** by combining symbolic clinical knowledge (expert-encoded fuzzy rules) with a regularised statistical classifier trained on observable clinical features alone.
+**This system works without a biopsy.** It combines symbolic clinical knowledge (expert-encoded fuzzy rules) with a regularised statistical classifier trained on observable clinical features alone, and it reports when a biopsy is still advised.
 
 ---
 
@@ -70,7 +70,7 @@ This system uses **only the 12 clinical features** observable without biopsy.
 |---|---|---|
 | A | All 34 (clinical + histopathological) | Biopsy-assisted upper bound |
 | B | 12 clinical only | Biopsy-free statistical baseline |
-| C | 12 fuzzy + 8 engineered + 9 symbolic = 29 | **Novel contribution (HSCIS-ESD)** |
+| C | 12 fuzzy + 8 engineered + 9 symbolic = 29 | Full system: rule outputs plus classifier |
 
 ### Results (Stratified 10-fold CV, RANDOM_STATE=42)
 
@@ -78,7 +78,9 @@ This system uses **only the 12 clinical features** observable without biopsy.
 |---|---|---|
 | A (biopsy-assisted) | 96.71% ± 1.66% | 0.9630 ± 0.0180 |
 | B (clinical baseline) | 84.95% ± 6.01% | 0.8424 ± 0.0590 |
-| **C (HSCIS-ESD)** | **88.79% ± 3.34%** | **0.8850 ± 0.0336** |
+| **C (full system)** | **88.79% ± 3.34%** | **0.8850 ± 0.0336** |
+
+Model B uses XGBoost and Model C uses CatBoost, so this comparison mixes the effect of the classifier with the effect of the features. With the same classifier, CatBoost on the 12 clinical signs alone reaches 89.07% ± 2.98%, which is not different from Model C (McNemar p = 1.00). Under nested cross-validation Model C reaches 87.43% against 89.07% for that baseline (p = 0.15). The improvement over Model B should therefore not be attributed to the symbolic features.
 
 ### Per-Class F1
 
@@ -104,7 +106,7 @@ Marginal contribution of each feature layer (controlled comparison using XGBoost
 | Fuzzy + Symbolic | 21 | 85.53% | **±2.66%** | 0.8495 |
 | **Fuzzy + Eng + Sym (Model C)** | **29** | **86.61%** | **±3.55%** | **0.8619** |
 
-**Key finding:** The symbolic layer's primary contribution is **diagnostic stability**, not raw accuracy. Adding symbolic features alone reduces prediction variance by **45%** (±4.86% → ±2.66%) — indicating the expert rules encode genuine clinical structure. The final system (CatBoost + tuned hyperparameters) achieves **88.79% ±3.34%**, with McNemar-confirmed superiority over the clinical baseline (p=0.0176).
+**Reading the ablation:** With this fixed XGBoost configuration, the symbolic features barely move mean accuracy. Added to the graded signs alone they lower the fold-to-fold standard deviation (±4.86% → ±2.66%), but this is specific to that configuration: with CatBoost, the 29-feature model varied slightly more between folds than the 12-sign model (±3.34% against ±2.98%). We therefore do not claim that the symbolic layer improves accuracy or stability. What it adds is a per-patient reasoning trace and a referral signal that does not depend on the classifier.
 
 ---
 
@@ -196,7 +198,7 @@ jupyter lab notebooks/analysis.ipynb
 ## Project Structure
 
 ```
-esd-neuro-symbolic/
+esd-nsai/
 ├── requirements.txt
 ├── app.py                         Streamlit inference UI (live demo above)
 ├── rules/                         45 expert-encoded diagnostic YAML rules
@@ -214,7 +216,7 @@ esd-neuro-symbolic/
 │   │   ├── base.py                Shared params + cross-validation
 │   │   ├── model_a.py             Biopsy-assisted baseline (34 features)
 │   │   ├── model_b.py             Clinical-only baseline (12 features)
-│   │   └── model_c.py             HSCIS-ESD hybrid (29 features)
+│   │   └── model_c.py             Full system (29 features)
 │   ├── triage/biopsy_triage.py    Rule-based SAFE/UNCERTAIN/BIOPSY_ADVISED
 │   └── evaluation/
 │       ├── metrics.py             Comparison table, McNemar test, safety analysis
@@ -230,23 +232,23 @@ esd-neuro-symbolic/
 
 ---
 
-## Novel Contributions
+## What the system provides
 
-1. **Fuzzy-symbolic certainty engine** — 45 rules with 4 evidence tiers encode dermatologist knowledge as computable certainty scores, not binary flags
-2. **Diagnostic FSM** — 5-state trajectory (EVIDENCE_SPARSE → HYPOTHESIS_FORMING → BUILDING → TENSION → RESOLVED) models diagnostic progression explicitly
-3. **Variance stabilisation** — symbolic features reduce prediction variance by 45% in ablation isolation (±4.86% → ±2.66%) and by 44% in the full headline comparison (±6.01% baseline B → ±3.34% final Model C)
-4. **Clinical feature engineering** — 8 interaction features grounded in dermatological co-occurrence patterns, selected by mutual information
-5. **Per-patient reasoning trace** — each diagnosis includes fired rules, certainty scores, conflict load, and FSM state; fully auditable by a clinician
-6. **Biopsy triage protocol** — rule-based SAFE_BIOPSY_FREE / UNCERTAIN / BIOPSY_ADVISED with no learned thresholds
-7. **Diagnostic ceiling finding** — chronic_dermatitis F1 caps at 0.7963 even with symbolic reasoning, proving biopsy-free diagnosis has hard limits for exclusion-based diagnoses (publishable negative result)
+1. **Rule-based certainty engine** — 45 rules with 4 evidence tiers encode dermatological criteria as computable certainty scores, not binary flags
+2. **Diagnostic state machine** — a 5-state trajectory (EVIDENCE_SPARSE → HYPOTHESIS_FORMING → BUILDING → TENSION → RESOLVED) summarises the diagnostic situation explicitly
+3. **Clinical feature engineering** — 8 interaction features grounded in dermatological co-occurrence patterns, selected by mutual information
+4. **Per-patient reasoning trace** — each diagnosis lists fired rules, certainty scores, conflict load and state; auditable by a clinician
+5. **Independent biopsy-referral gate** — SAFE_BIOPSY_FREE / UNCERTAIN / BIOPSY_ADVISED from the rule outputs only, with fixed thresholds that never see the classifier's prediction
 
 ---
 
 ## Limitations
 
-- **N=366** — small dataset; McNemar test requires larger N to reach significance on a 29-feature model
-- **Single dataset** — UCI Dermatology is the only public ESD dataset with 12 clinical features; external validation requires clinical collaboration
-- **chronic_dermatitis** — diagnosis of exclusion; 12 clinical features cannot separate it from overlapping diseases without histopathology
+- **Single, small dataset** — 366 patients from one public source (UCI Dermatology); no external or prospective validation
+- **No accuracy gain from the symbolic layer** — with the same classifier, the 12-sign baseline does as well (see Results)
+- **Gate evaluated internally only** — it clears 17 of 366 patients as SAFE_BIOPSY_FREE and the classifier was correct for all 17, but this is a check against dataset diagnoses, not a validation of the referral decision; its thresholds are fixed by design, not calibrated against clinician outcomes
+- **Hand-set rule weights** — rule weights and tiers come from dermatological criteria and design judgement and were not calibrated
+- **chronic_dermatitis** is the hardest class (F1 0.7963); the 12 clinical features cannot separate it well from overlapping diseases without histopathology
 
 ---
 

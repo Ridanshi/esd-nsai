@@ -24,7 +24,6 @@ env/
 docs/superpowers/
 
 # Local tooling / session notes — not for public repo
-.claude/
 session.md
 hritwik-session.md
 paper.md
